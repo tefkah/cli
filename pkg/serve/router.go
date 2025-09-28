@@ -36,8 +36,17 @@ func (s *Server) Routes() *mux.Router {
 	pub := r.PathPrefix("/{path}").Subrouter()
 	// TODO: publication loading middleware with pub.Use()
 	pub.Use(func(h http.Handler) http.Handler {
-		adapter, _ := httpcompression.DefaultAdapter(httpcompression.ContentTypes(compressableMimes, false))
-		return adapter(h)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// if range header is present, skip compression to allow range requests, as httpcompression removes the range header
+			if r.Header.Get("Range") != "" {
+				h.ServeHTTP(w, r)
+				return
+			}
+
+			// otherwise apply compression as normal
+			adapter, _ := httpcompression.DefaultAdapter(httpcompression.ContentTypes(compressableMimes, false))
+			adapter(h).ServeHTTP(w, r)
+		})
 	})
 	pub.HandleFunc("/manifest.json", s.getManifest).Name("manifest")
 	pub.HandleFunc("/{asset:.*}", s.getAsset).Name("asset")
